@@ -83,8 +83,8 @@ foreach ($line in $diffLines) {
 
     # Determine object type
     $segments = $filePath -split "[\\/]"
-    $topFolder = $segments[0]
 
+    $topFolder = $segments[0]
     switch ($topFolder) {
         "Tables"            { $objectType = "Tables" }
         "Views"             { $objectType = "Views" }
@@ -97,13 +97,11 @@ foreach ($line in $diffLines) {
 
     $name = [IO.Path]::GetFileNameWithoutExtension($segments[-1])
 
-    if ($order -contains $objectType) {
-        $changedFiles += [PSCustomObject]@{
-            Status     = $status
-            FilePath   = $filePathNorm
-            ObjectType = $objectType
-            Name       = $name
-        }
+    $changedFiles += [PSCustomObject]@{
+        Status     = $status
+        FilePath   = $filePathNorm
+        ObjectType = $objectType
+        Name       = $name
     }
 }
 
@@ -112,8 +110,23 @@ if ($changedFiles.Count -eq 0) {
     exit 0
 }
 
-# Sort by deployment order
-$changedFiles = $changedFiles | Sort-Object { $order.IndexOf($_.ObjectType) }
+# ─────────────────────────────────────────────────────────────────────────────
+# Step 2b - Sort by deployment order
+# ─────────────────────────────────────────────────────────────────────────────
+
+# High-level deployment order
+$objectOrder = @("Tables","Views","Functions","StoredProcedures","Triggers")
+
+# Table-specific order (parents first)
+$tableOrder = @("Users","UserRoles","UserDetails")  # adjust for your schema
+
+$changedFiles = $changedFiles | Sort-Object {
+    if ($_.ObjectType -eq "Tables") {
+        $idx = $tableOrder.IndexOf($_.Name)
+        if ($idx -lt 0) { [int]::MaxValue } else { $idx }  # put unknown tables last
+    }
+    else { $objectOrder.IndexOf($_.ObjectType) }
+}
 
 Write-Host "  $($changedFiles.Count) changed object(s) detected:" -ForegroundColor Green
 foreach ($f in $changedFiles) { Write-Host "    - $($f.ObjectType): $($f.Name)" -ForegroundColor Gray }
